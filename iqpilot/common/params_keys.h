@@ -229,6 +229,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"IQAutoUnitsRegion", {PERSISTENT, STRING}},
     {"IQAlertSilence", {PERSISTENT, BOOL, "0"}},
     {"IQSentry", {PERSISTENT, BOOL, "0"}},
+    {"AudiLastLockSignal", {PERSISTENT, STRING}},
     {"IQSentryDoorCheck", {PERSISTENT, BOOL, "0"}},
     {"IQSentryDurationH", {PERSISTENT, INT, "0"}},
     {"IQSentryKeepStartups", {PERSISTENT, BOOL, "0"}},

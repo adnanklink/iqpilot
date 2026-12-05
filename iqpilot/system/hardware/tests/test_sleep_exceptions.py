@@ -97,3 +97,13 @@ def test_refresh_interval_preserved(mocker):
   clock.return_value = 15.
   update(cache, {"CarParams": car_params("hyundai", HYUNDAI.HYUNDAI_IONIQ_5)})
   assert not cache.no_sleep
+
+
+def test_parked_restart_uses_persistent_audi_fingerprint():
+  cache = _CarParamsCache(refresh_s=0)
+  values = {"CarParamsPersistent": car_params("volkswagen", "AUDI_A3_MK3")}
+  update(cache, values)
+  assert cache.audi_lock_monitor
+  values["CarParams"] = car_params("volkswagen", "VOLKSWAGEN_GOLF_MK7")
+  update(cache, values)
+  assert not cache.audi_lock_monitor

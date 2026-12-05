@@ -23,6 +23,7 @@ from iqpilot.common.params import Params
 from iqpilot.common.realtime import DT_HW
 from iqpilot.selfdrive.selfdrived.alertmanager import set_offroad_alert
 from iqpilot.system.hardware import HARDWARE, TICI, AGNOS
+from iqpilot.system.hardware.audi_lock_monitor import AudiLockMonitor
 from iqpilot.system.hardware.egpu_dock.flash import dock_needs_flash
 from iqpilot.system.hardware.egpu_dock.status import EgpuDockStatus
 from iqpilot.system.hardware.usb import get_link_error_count, get_usb_state, set_usb_state, usb3_lane
@@ -147,6 +148,7 @@ class _CarParamsCache:
     self._last_check = 0.0
     self._last_bytes: bytes | None = None
     self.no_sleep = False
+    self.audi_lock_monitor = False
 
   def update(self, params: Params) -> None:
     now = time.monotonic()
@@ -161,11 +163,13 @@ class _CarParamsCache:
 
     try:
       CP = messaging.log_from_bytes(cp_bytes, car.CarParams)
+      self.audi_lock_monitor = CP.brand == "volkswagen" and CP.carFingerprint == "AUDI_A3_MK3"
       from iqdbc.car.hyundai.values import CAR
       ev6 = CP.brand == "hyundai" and CP.carFingerprint in (CAR.KIA_EV6, CAR.KIA_EV6_PE)
       self.no_sleep = ev6 or (CP.brand == "tesla") or _is_meb(CP)
     except Exception:
       self.no_sleep = False
+      self.audi_lock_monitor = False
 
 
 
@@ -401,6 +405,7 @@ def hardware_thread(end_event, hw_queue, memory_queue) -> None:
   params = Params()
   power_monitor = PowerMonitoring()
   cp_cache = _CarParamsCache()
+  lock_monitor = AudiLockMonitor(params)
 
   uptime_offroad: float = params.get("UptimeOffroad", return_default=True)
   uptime_onroad: float = params.get("UptimeOnroad", return_default=True)
@@ -454,6 +459,9 @@ def hardware_thread(end_event, hw_queue, memory_queue) -> None:
 
     if params.get_bool("IQBenchIgnition"):
       onroad_conditions["ignition"] = True
+
+    cp_cache.update(params)
+    lock_monitor.update(TICI and cp_cache.audi_lock_monitor and not onroad_conditions["ignition"])
 
     # Run at 2Hz, plus either edge of ignition
     ign_edge = (started_ts is not None) != all(onroad_conditions.values())
@@ -607,7 +615,6 @@ def hardware_thread(end_event, hw_queue, memory_queue) -> None:
       except Exception:
         pass
 
-    cp_cache.update(params)
     no_sleep = cp_cache.no_sleep
 
     should_pwrsave = (not no_sleep) and (not onroad_conditions["ignition"] and msg.deviceState.screenBrightnessPercent < 1e-3)
