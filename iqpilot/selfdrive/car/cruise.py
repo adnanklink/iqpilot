@@ -305,11 +305,12 @@ class VCruiseHelper(VCruiseHelperIQ):
     v_cruise_delta = 1. if is_metric else IMPERIAL_INCREMENT
 
     for b in CS.buttonEvents:
-      if (b.type == ButtonType.setCruise and b.pressed and enabled and self.v_cruise_initialized
-          and self.volkswagen_standby_set_speed and self.CP.carFingerprint == "AUDI_A3_MK3"
-          and self.speed_limit_state != SpeedLimitAssistState.preActive):
-        self.v_cruise_kph = float(np.clip(round(CS.vEgo * CV.MS_TO_KPH, 1), self.v_cruise_min, V_CRUISE_MAX))
-        return
+      if (b.type == ButtonType.setCruise and self.volkswagen_standby_set_speed and self.CP.carFingerprint == "AUDI_A3_MK3"
+          and self.v_cruise_initialized and self.speed_limit_state != SpeedLimitAssistState.preActive):
+        # In standby the stalk requests engagement on release, before carControl reports enabled.
+        if (enabled and b.pressed) or (not enabled and not b.pressed and CS.buttonEnable):
+          self.v_cruise_kph = float(np.clip(round(CS.vEgo * CV.MS_TO_KPH, 1), self.v_cruise_min, V_CRUISE_MAX))
+          return
       if b.type.raw in self.button_timers and not b.pressed:
         if self.button_timers[b.type.raw] > CRUISE_LONG_PRESS:
           return  # end long press

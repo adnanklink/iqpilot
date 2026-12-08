@@ -54,6 +54,32 @@ def test_set_preserves_standby_engagement_and_limit_confirmation():
   assert helper.v_cruise_kph == 52
 
 
+@pytest.mark.parametrize("button,expected", [("setCruise", 70), ("resumeCruise", 100)])
+def test_reengage_after_coasting(button, expected):
+  helper = cruise_helper()
+  decoder = CarState(helper.CP, structs.IQCarParams())
+  helper.initialize_v_cruise(car_state(100, False), False, False)
+
+  def frame(speed, pressed=None):
+    events = [] if pressed is None else [car.CarState.ButtonEvent(type=button, pressed=pressed)]
+    return car.CarState(vEgo=speed * CV.KPH_TO_MS, cruiseState={"available": True},
+                        buttonEvents=events, buttonEnable=decoder.update_button_enable(events))
+
+  helper.update_v_cruise(frame(100), True, False)
+  helper.update_v_cruise(frame(80), False, False)
+  helper.update_v_cruise(frame(71, True), False, False)
+  assert helper.v_cruise_kph == 100
+  helper.update_v_cruise(frame(70, False), False, False)
+  assert helper.v_cruise_kph == helper.v_cruise_cluster_kph == expected
+
+  # carControl can acknowledge engagement several carState frames after release.
+  coasting = frame(69)
+  helper.update_v_cruise(coasting, False, False)
+  helper.update_v_cruise(frame(68), True, False)
+  helper.initialize_v_cruise(coasting, False, False)
+  assert helper.v_cruise_kph == helper.v_cruise_cluster_kph == expected
+
+
 @pytest.mark.parametrize("fingerprint,pcm,expected", [("AUDI_A3_MK3", True, 72), ("VOLKSWAGEN_GOLF_MK7", False, 80)])
 def test_factory_cruise_and_other_platforms(fingerprint, pcm, expected):
   helper = cruise_helper(fingerprint, pcm)
