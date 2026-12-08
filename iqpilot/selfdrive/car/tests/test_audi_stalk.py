@@ -11,7 +11,7 @@ from iqpilot.common.constants import CV
 from iqpilot.common.params import Params
 from iqpilot.sab.behavior import SteeringAssistanceBehavior
 from iqpilot.selfdrive.car.gap_button_actions import GapButtonActions
-from iqpilot.selfdrive.car.cruise import VCruiseHelper, V_CRUISE_MIN, V_CRUISE_MAX
+from iqpilot.selfdrive.car.cruise import CRUISE_LONG_PRESS, VCruiseHelper, V_CRUISE_MIN, V_CRUISE_MAX
 from iqpilot.selfdrive.controls.lib.helpers.blinker_pause import IQSignalPauseController
 from iqpilot.selfdrive.controls.lib.latcontrol_torque_v0 import LatControlTorqueV0
 from iqpilot.selfdrive.controls.tests.lateral_control_scenarios import CONTROL_CASES, build_controls, load_controls_module, set_frame
@@ -27,9 +27,10 @@ def cruise_helper(fingerprint="AUDI_A3_MK3", pcm=False):
   return VCruiseHelper(cp, custom.IQCarParams(pcmCruiseSpeed=True))
 
 
-def car_state(speed_kph, pressed):
+def car_state(speed_kph, pressed, button="setCruise", gas_pressed=False):
+  events = [] if pressed is None else [car.CarState.ButtonEvent(type=button, pressed=pressed)]
   return car.CarState(vEgo=speed_kph * CV.KPH_TO_MS, cruiseState={"available": True, "speed": 20, "speedCluster": 20},
-                      buttonEvents=[car.CarState.ButtonEvent(type="setCruise", pressed=pressed)])
+                      buttonEvents=events, gasPressed=gas_pressed)
 
 
 @pytest.mark.parametrize("speed,expected", [(96, 96), (52, 52), (0, V_CRUISE_MIN), (215, V_CRUISE_MAX)])
@@ -40,6 +41,23 @@ def test_active_set_captures_speed_once(speed, expected):
   assert helper.v_cruise_kph == helper.v_cruise_cluster_kph == expected
   helper.update_v_cruise(car_state(speed + 5, False), True, False)
   assert helper.v_cruise_kph == expected
+
+
+@pytest.mark.parametrize("fingerprint,button,hold,expected", [
+  ("AUDI_A3_MK3", "decelCruise", False, 79),
+  ("AUDI_A3_MK3", "decelCruise", True, 75),
+  ("AUDI_A3_MK3", "setCruise", False, 95),
+  ("VOLKSWAGEN_GOLF_MK7", "decelCruise", False, 95),
+])
+def test_stalk_with_accelerator_held(fingerprint, button, hold, expected):
+  helper = cruise_helper(fingerprint)
+  helper.initialize_v_cruise(car_state(80, False), False, False)
+  helper.update_v_cruise(car_state(95, True, button, gas_pressed=True), True, True)
+  if hold:
+    for _ in range(CRUISE_LONG_PRESS):
+      helper.update_v_cruise(car_state(95, None, button, gas_pressed=True), True, True)
+  helper.update_v_cruise(car_state(95, False, button, gas_pressed=True), True, True)
+  assert helper.v_cruise_kph == helper.v_cruise_cluster_kph == expected
 
 
 def test_set_preserves_standby_engagement_and_limit_confirmation():
