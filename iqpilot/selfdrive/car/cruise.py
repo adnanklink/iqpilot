@@ -5,6 +5,7 @@ from iqpilot.cereal import car
 from iqpilot.common.constants import CV
 from iqpilot.cereal import car, custom
 from iqdbc.car import structs
+from iqdbc.car.volkswagen.values import uses_audi_cruise_stalk
 from iqpilot.common.params import Params
 from iqpilot.common.realtime import DT_CTRL
 from iqpilot.selfdrive.car.long_increments import LongIncrementConfig, read_long_increment_config, resolve_button_step
@@ -303,7 +304,7 @@ class VCruiseHelper(VCruiseHelperIQ):
     button_type = None
 
     v_cruise_delta = 1. if is_metric else IMPERIAL_INCREMENT
-    audi_set_captures_speed = self.volkswagen_standby_set_speed and self.CP.carFingerprint == "AUDI_A3_MK3"
+    audi_set_captures_speed = uses_audi_cruise_stalk(self.CP)
 
     for b in CS.buttonEvents:
       if (b.type == ButtonType.setCruise and audi_set_captures_speed

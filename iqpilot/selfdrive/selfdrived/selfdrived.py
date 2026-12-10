@@ -16,6 +16,7 @@ from iqpilot.common.realtime import config_background_thread, config_realtime_pr
 from iqpilot.common.swaglog import cloudlog
 from iqpilot.common.gps import get_gps_location_service
 
+from iqdbc.car.volkswagen.values import uses_audi_cruise_stalk
 from iqpilot.selfdrive.car.car_specific import CarSpecificEvents
 from iqpilot.selfdrive.locationd.helpers import PoseCalibrator, Pose
 from iqpilot.selfdrive.selfdrived.events import Events, ET
@@ -602,7 +603,7 @@ class SelfdriveD(GapButtonActions):
     self._update_gap_button(CS)
 
   def _update_gap_button(self, CS):
-    if CS is self.CS_prev:
+    if CS is self.CS_prev and uses_audi_cruise_stalk(self.CP):
       return
     GapButtonActions.update(self, CS, self.events_iq, self.experimental_mode)
 

@@ -119,7 +119,7 @@ def rocker_frames(cp, values):
 
 
 @pytest.mark.parametrize("platform,op_long,minus", [
-  ("AUDI_A3_MK3", True, "gapDecrease"), ("AUDI_A3_MK3", False, "gapAdjustCruise"),
+  ("AUDI_A3_MK3", True, "laneCenteringToggle"), ("AUDI_A3_MK3", False, "gapAdjustCruise"),
   ("VOLKSWAGEN_GOLF_MK7", True, "gapAdjustCruise"),
 ])
 def test_distance_rocker_decoding(platform, op_long, minus):
@@ -129,6 +129,21 @@ def test_distance_rocker_decoding(platform, op_long, minus):
     [("gapAdjustCruise", True)], [("gapAdjustCruise", False)], [(minus, True)], [], [(minus, False)],
     [("gapAdjustCruise", True)], [("gapAdjustCruise", False)],
   ]
+
+
+@pytest.mark.parametrize("platform,expected", [("AUDI_A3_MK3", 0), ("VOLKSWAGEN_GOLF_MK7", 2)])
+def test_replayed_gap_release_only_deduplicated_for_audi_stalk(platform, expected, mocker):
+  sd = SelfdriveD.__new__(SelfdriveD)
+  sd.CP = car.CarParams(brand="volkswagen", carFingerprint=platform, openpilotLongitudinalControl=True)
+  GapButtonActions.__init__(sd, sd.CP)
+  sd.params = mocker.Mock()
+  sd.events, sd.events_iq = Events(), IQEvents()
+  sd.personality, sd.experimental_mode = 1, False
+  sd.CS_prev, release = rocker_frames(sd.CP, [2, 0])
+  sd._update_gap_button(release)
+  sd.CS_prev = release
+  sd._update_gap_button(release)
+  assert sd.personality == expected
 
 
 @pytest.mark.parametrize("aol_enabled,maneuver_mode", [(False, False), (True, False), (True, True)])
@@ -165,9 +180,11 @@ def test_distance_rocker_during_cruise(monkeypatch, tmp_path, aol_enabled, maneu
   sd.sm = controls.sm
   sd.pm = SimpleNamespace(send=lambda topic, message: controls.sm.update({topic: getattr(message, topic)}))
 
-  def cycle(cs, expect_lateral, personality):
+  def cycle(cs, expect_lateral, personality, expect_long=True):
     sd.events.clear()
     sd.events_iq.clear()
+    if cs.brakePressed:
+      sd.events.add(log.OnroadEvent.EventName.pedalPressed)
     sd._update_gap_button(cs)
     sd.enabled, sd.active = sd.state_machine.update(sd.events)
     guidance.update(cs)
@@ -175,7 +192,7 @@ def test_distance_rocker_during_cruise(monkeypatch, tmp_path, aol_enabled, maneu
     sd.CS_prev = cs
     controls.sm["carState"] = cs
     cc, _ = controls.state_control()
-    assert (cc.latActive, cc.longActive) == (expect_lateral, True)
+    assert (cc.latActive, cc.longActive) == (expect_lateral, expect_long)
     assert sd.personality == personality
     assert not sd.events.has(log.OnroadEvent.EventName.buttonCancel)
 
@@ -190,3 +207,11 @@ def test_distance_rocker_during_cruise(monkeypatch, tmp_path, aol_enabled, maneu
   cycle(plus_release, False, 0)
   cycle(minus_again, True, 0)
   assert sd.events_iq.has(custom.IQOnroadEvent.EventName.laneCenteringSelected)
+
+  # Turn steering off, then brake out of cruise and request steering alone.
+  release, off, brake, select = rocker_frames(sd.CP, [0, 1, 0, 1])
+  cycle(release, True, 0)
+  cycle(off, False, 0)
+  brake.brakePressed = select.brakePressed = True
+  cycle(brake, False, 0, expect_long=False)
+  cycle(select, aol_enabled, 0, expect_long=False)

@@ -343,7 +343,7 @@ struct CarState {
       paddleLeft @13;
       paddleRight @14;
       travelAssist @15;
-      gapDecrease @16;
+      laneCenteringToggle @16;  # toggle steering assistance independently of cruise speed control
     }
   }
 
